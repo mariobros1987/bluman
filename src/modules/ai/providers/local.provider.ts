@@ -37,6 +37,7 @@ export class LocalProvider implements AiProvider {
   private readonly defaultModel: string;
   private readonly defaultTimeoutMs: number;
   private readonly isEnabled: boolean;
+  private readonly disableThinking = process.env.OLLAMA_DISABLE_THINKING === 'true';
   private readonly fetchFn: typeof fetch;
 
   constructor(config: LocalProviderConfig = {}) {
@@ -55,6 +56,7 @@ export class LocalProvider implements AiProvider {
    * Verifica la disponibilità del server Ollama locale.
    */
   async checkHealth(): Promise<{ ok: boolean; message?: string }> {
+    if (!this.isEnabled) return { ok: false, message: 'Ollama disattivato' };
     try {
       const url = `${this.baseURL}/v1/models`;
       const headers: Record<string, string> = {};
@@ -75,7 +77,10 @@ export class LocalProvider implements AiProvider {
         };
       }
 
-      return { ok: true, message: 'Ollama raggiungibile e pronto' };
+      const models = await res.json() as { data?: Array<{ id: string }> };
+      return models.data?.some(({ id }) => id === this.defaultModel)
+        ? { ok: true, message: 'Ollama raggiungibile e pronto' }
+        : { ok: false, message: 'Modello configurato non disponibile in Ollama' };
     } catch (err: any) {
       return {
         ok: false,
@@ -85,7 +90,7 @@ export class LocalProvider implements AiProvider {
   }
 
   async complete(params: CompletionParams): Promise<CompletionResult> {
-    if (!this.isEnabled && process.env.NODE_ENV === 'production') {
+    if (!this.isEnabled) {
       throw new AiError(
         'PROVIDER_ERROR',
         'Il provider locale (Ollama) è attualmente disabilitato in questo ambiente.',
@@ -121,6 +126,13 @@ export class LocalProvider implements AiProvider {
           messages,
           temperature,
           max_tokens: maxTokens,
+          ...(this.disableThinking ? { reasoning_effort: 'none' } : {}),
+          ...(params.responseSchema ? {
+            response_format: {
+              type: 'json_schema',
+              json_schema: { name: 'bluman_output', schema: params.responseSchema },
+            },
+          } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });

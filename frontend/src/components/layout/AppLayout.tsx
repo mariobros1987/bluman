@@ -30,6 +30,7 @@ const TITLES: Record<string, string> = {
   '/timesheet': 'Timesheet Settimanale Ore',
   // Senza questa riga la barra in alto direbbe «BluMan», cioè il nome dell'app al posto del nome
   // della pagina.
+  '/ai':        'AI Studio',
   '/aiuto':     'Aiuto',
 };
 

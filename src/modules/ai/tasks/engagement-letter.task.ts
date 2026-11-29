@@ -27,7 +27,7 @@ export interface EngagementLetterContext {
   progettoNome: string;
   giurisdizione: string;
   servizi: ServizioTariffario[];
-  aliquotaIvaPercentuale: number;
+  aliquotaIvaPercentuale: number | null;
   condizioniTestuali?: string;
 }
 
@@ -39,6 +39,11 @@ export interface PlaceholderValidationResult {
 }
 
 export class EngagementLetterTask {
+  withEconomics(text: string, servizi: ServizioTariffario[]): string {
+    const righe = servizi.map(({ id }) => `- [[SERVIZIO:${id}]] · [[IMPORTO:${id}]]`);
+    return [text.trim(), '', '## Compensi e IVA', '', ...righe, '', 'IVA · [[IVA]]', 'Totale · [[TOTALE]]'].join('\n');
+  }
+
   /**
    * Prepara il contesto per il Gateway eliminando ogni riferimento numerico a importi.
    */
@@ -57,7 +62,7 @@ export class EngagementLetterTask {
       serviziElenco,
       condizioniTestuali:
         context.condizioniTestuali ||
-        'Condizioni standard dello studio: fatturazione a milestone, pagamento a 30 giorni data fattura.',
+        'Condizioni di fatturazione e pagamento da concordare.',
     };
   }
 
@@ -98,6 +103,15 @@ export class EngagementLetterTask {
       };
     }
 
+    const allowed = new Set(['[[TOTALE]]', '[[IVA]]', ...servizi.flatMap((s) => [
+      `[[SERVIZIO:${s.id}]]`, `[[IMPORTO:${s.id}]]`,
+    ])]);
+    const extraneous = [...text.matchAll(/\[\[[^\]]+\]\]/g)].find(([placeholder]) => !allowed.has(placeholder));
+    const prose = text.replace(/\[\[[^\]]+\]\]/g, '').replace(/^\s*\d+\.\s/gm, '');
+    if (extraneous || /\d/.test(prose)) {
+      return { valid: false, reason: 'Usa solo i segnaposto forniti. Evita numeri, date e percentuali nel resto del testo.' };
+    }
+
     return { valid: true };
   }
 
@@ -111,19 +125,19 @@ export class EngagementLetterTask {
     for (const s of context.servizi) {
       subtotaleCentesimi += s.prezzoCentesimi;
       const formattedImporto = this.formatCurrency(s.prezzoCentesimi);
-      resolved = resolved.replace(new RegExp(`\\[\\[IMPORTO:${s.id}\\]\\]`, 'g'), formattedImporto);
-      resolved = resolved.replace(new RegExp(`\\[\\[SERVIZIO:${s.id}\\]\\]`, 'g'), s.nome);
+      resolved = resolved.replaceAll(`[[IMPORTO:${s.id}]]`, () => formattedImporto);
+      resolved = resolved.replaceAll(`[[SERVIZIO:${s.id}]]`, () => s.nome);
     }
 
-    const ivaCentesimi = Math.round(
-      (subtotaleCentesimi * context.aliquotaIvaPercentuale) / 100,
-    );
+    const aliquota = context.aliquotaIvaPercentuale;
+    if (aliquota === null) {
+      return resolved.replaceAll('[[IVA]]', 'IVA da definire').replaceAll('[[TOTALE]]', `${this.formatCurrency(subtotaleCentesimi)} al netto dell’IVA`);
+    }
+    const ivaCentesimi = Math.round((subtotaleCentesimi * aliquota) / 100);
     const totaleCentesimi = subtotaleCentesimi + ivaCentesimi;
 
     const formattedIva =
-      context.aliquotaIvaPercentuale > 0
-        ? `${this.formatCurrency(ivaCentesimi)} (IVA ${context.aliquotaIvaPercentuale}%)`
-        : '€ 0,00 (Operazione fuori campo IVA / Esente)';
+      `${this.formatCurrency(ivaCentesimi)} (IVA ${aliquota}%)`;
 
     resolved = resolved.replace(/\[\[IVA\]\]/g, formattedIva);
     resolved = resolved.replace(/\[\[TOTALE\]\]/g, this.formatCurrency(totaleCentesimi));

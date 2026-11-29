@@ -3,6 +3,23 @@ import { ClaudeProvider } from '../providers/claude.provider.js';
 import { AiError } from '../providers/provider.interface.js';
 
 describe('WP2 — ClaudeProvider (Anthropic)', () => {
+  it('segnala la chiave mancante prima di effettuare richieste HTTP', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'chiave-globale-di-prova');
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const provider = new ClaudeProvider();
+      await expect(provider.complete({
+        system: 'Sys',
+        messages: [{ role: 'user', content: 'Prepara bozza' }],
+      })).rejects.toThrow('Configura la chiave Claude in Impostazioni');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('esegue una chiamata con successo calcolando token e costo stimato in EUR', async () => {
     const mockMessagesCreate = vi.fn().mockResolvedValue({
       id: 'msg_123',

@@ -7,10 +7,13 @@ describe('WP3 — LocalProvider (Ollama / OpenAI Compatible)', () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
+      json: async () => ({ data: [{ id: 'llama3.3:latest' }] }),
     });
 
     const provider = new LocalProvider({
       baseURL: 'http://localhost:11434',
+      defaultModel: 'llama3.3:latest',
+      isEnabled: true,
       fetchFn: mockFetch as any,
     });
 

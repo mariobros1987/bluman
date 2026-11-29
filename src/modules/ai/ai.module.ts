@@ -27,10 +27,6 @@ export const aiModule: FastifyPluginAsync<AiModuleOptions> = async (server: Fast
     return;
   }
 
-  // Istanziazione provider e coda
-  const claudeProvider = opts.claudeProvider || new ClaudeProvider();
-  const localProvider = opts.localProvider || new LocalProvider();
-
   // In ambiente di test usa InMemoryAiQueue, altrimenti PgBossAiQueue
   let queue: AiQueue;
   if (opts.queue) {
@@ -42,8 +38,8 @@ export const aiModule: FastifyPluginAsync<AiModuleOptions> = async (server: Fast
   }
 
   const gatewayService = new AiGatewayService({
-    claudeProvider,
-    localProvider,
+    claudeProvider: opts.claudeProvider,
+    localProvider: opts.localProvider,
     queue,
   });
 

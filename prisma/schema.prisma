@@ -2713,8 +2713,8 @@ model AiRun {
   projectId        String?        @map("project_id")
   progetto         Progetto?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
   taskType         String         @map("task_type")
-  promptTemplateId String         @map("prompt_template_id")
-  promptTemplate   PromptTemplate @relation(fields: [promptTemplateId], references: [id])
+  promptTemplateId String?         @map("prompt_template_id")
+  promptTemplate   PromptTemplate? @relation(fields: [promptTemplateId], references: [id], onDelete: Restrict)
   provider         String         // claude | local
   modelName        String         @map("model_name")
   sensitivity      String         // L0..L3

@@ -12,6 +12,7 @@
  */
 
 import Anthropic from '@anthropic-ai/sdk';
+import { modelloClaudePredefinito } from './claude-settings.js';
 import {
   AiError,
   type AiProvider,
@@ -37,29 +38,23 @@ export class ClaudeProvider implements AiProvider {
   readonly id = 'claude' as const;
   readonly name = 'Anthropic Claude';
 
-  private readonly client: Anthropic;
+  private readonly client?: Anthropic;
   private readonly defaultModel: string;
   private readonly maxRetries: number;
   private readonly defaultTimeoutMs: number;
 
   constructor(config: ClaudeProviderConfig = {}) {
-    const apiKey = config.apiKey || process.env.ANTHROPIC_API_KEY;
-    this.defaultModel =
-      config.defaultModel || process.env.AI_DEFAULT_MODEL || 'claude-3-5-sonnet-20241022';
+    const apiKey = config.apiKey?.trim();
+    this.defaultModel = config.defaultModel || modelloClaudePredefinito();
     this.maxRetries = config.maxRetries ?? 3;
     this.defaultTimeoutMs = config.defaultTimeoutMs ?? 120_000;
 
     if (config.client) {
       this.client = config.client;
-    } else {
-      if (!apiKey && process.env.NODE_ENV !== 'test') {
-        console.warn(
-          '[ClaudeProvider] Attenzione: ANTHROPIC_API_KEY non configurata. Le chiamate falliranno.',
-        );
-      }
+    } else if (apiKey) {
       this.client = new Anthropic({
-        apiKey: apiKey || 'dummy-key-for-init',
-        baseURL: config.baseURL || process.env.ANTHROPIC_BASE_URL,
+        apiKey,
+        baseURL: config.baseURL ?? 'https://api.anthropic.com',
         // Disabilitiamo il retry interno dell'SDK per avere controllo totale sul backoff BluMan e sui log audit
         maxRetries: 0,
       });
@@ -67,6 +62,9 @@ export class ClaudeProvider implements AiProvider {
   }
 
   async complete(params: CompletionParams): Promise<CompletionResult> {
+    if (!this.client) {
+      throw new AiError('PROVIDER_ERROR', 'Configura la chiave Claude in Impostazioni → Intelligenza artificiale.');
+    }
     const timeoutMs = params.timeoutMs ?? this.defaultTimeoutMs;
     const model = this.defaultModel;
     const maxTokens = params.maxTokens ?? 4096;
@@ -168,11 +166,10 @@ export class ClaudeProvider implements AiProvider {
           );
         }
 
-        throw new AiError(
-          'PROVIDER_ERROR',
-          `Errore del provider Claude (${status || 'UNKNOWN'}): ${err?.message || 'Chiamata fallita'}`,
-          { status, attempts: attempt },
-        );
+        const message = status === 401 || status === 403
+          ? 'Claude ha rifiutato la chiave o l’accesso al modello. Verifica la configurazione dello studio.'
+          : `Richiesta a Claude fallita${typeof status === 'number' ? ` (HTTP ${status})` : ''}.`;
+        throw new AiError('PROVIDER_ERROR', message, { status, attempts: attempt });
       }
     }
 

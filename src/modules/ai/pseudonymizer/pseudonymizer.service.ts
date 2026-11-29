@@ -44,10 +44,19 @@ export class PseudonymizerService {
     text: string,
     context: PseudonymizationContext = {},
   ): { text: string; session: PseudonymizationSession } {
+    const { texts, session } = this.pseudonymizeAll([text], context);
+    return { text: texts[0]!, session };
+  }
+
+  /** Mantiene gli stessi segnaposto nel messaggio utente e nelle istruzioni. */
+  pseudonymizeAll(
+    texts: readonly string[],
+    context: PseudonymizationContext,
+  ): { texts: string[]; session: PseudonymizationSession } {
     const placeholderToOriginal = new Map<string, string>();
     const forbiddenValues: string[] = [];
 
-    let resultText = text;
+    let resultTexts = [...texts];
 
     // Contatori per segnaposto
     let personaCount = 0;
@@ -93,14 +102,14 @@ export class PseudonymizerService {
         const escaped = this.escapeRegex(val);
         // Sostituzione case-insensitive
         const re = new RegExp(escaped, 'gi');
-        resultText = resultText.replace(re, placeholder);
+        resultTexts = resultTexts.map((text) => text.replace(re, placeholder));
       }
     }
 
     // 2. Sostituzione identificativi tramite Regex PII
     for (const detector of PII_DETECTORS) {
-      const matches = resultText.match(detector.regex);
-      if (matches) {
+      const matches = resultTexts.flatMap((text) => text.match(detector.regex) ?? []);
+      if (matches.length) {
         // Rimuovi duplicati
         const uniqueMatches = Array.from(new Set(matches));
         for (const match of uniqueMatches) {
@@ -116,7 +125,7 @@ export class PseudonymizerService {
 
           const escaped = this.escapeRegex(val);
           const re = new RegExp(escaped, 'g');
-          resultText = resultText.replace(re, placeholder);
+          resultTexts = resultTexts.map((text) => text.replace(re, placeholder));
         }
       }
     }
@@ -126,21 +135,22 @@ export class PseudonymizerService {
       let amountCount = 0;
       // Cerca importi monetari come € 150.000,00 o 150.000 EUR
       const amountRegex = /(?:€|EUR|\$|GBP)\s*[\d.,]+|[\d.,]+\s*(?:€|EUR|\$|GBP)/gi;
-      const amountMatches = resultText.match(amountRegex);
-      if (amountMatches) {
+      const amountMatches = resultTexts.flatMap((text) => text.match(amountRegex) ?? []);
+      if (amountMatches.length) {
         for (const match of Array.from(new Set(amountMatches))) {
           amountCount++;
           const placeholder = `[IMPORTO_${amountCount}]`;
           placeholderToOriginal.set(placeholder, match);
           forbiddenValues.push(match);
           const escaped = this.escapeRegex(match);
-          resultText = resultText.replace(new RegExp(escaped, 'g'), placeholder);
+          const re = new RegExp(escaped, 'g');
+          resultTexts = resultTexts.map((text) => text.replace(re, placeholder));
         }
       }
     } else if (context.amountsMode === 'BAND') {
       // Sostituzione con fasce economiche
       const amountRegex = /(?:€|EUR)\s*([\d.]+)(?:,\d{2})?|([\d.]+)(?:,\d{2})?\s*(?:€|EUR)/gi;
-      resultText = resultText.replace(amountRegex, (_full, p1, p2) => {
+      resultTexts = resultTexts.map((text) => text.replace(amountRegex, (_full, p1, p2) => {
         const rawNumStr = (p1 || p2 || '').replace(/\./g, '');
         const val = parseFloat(rawNumStr);
         if (isNaN(val)) return _full;
@@ -148,11 +158,11 @@ export class PseudonymizerService {
         if (val <= 250_000) return '[FASCIA: 50k - 250k EUR]';
         if (val <= 1_000_000) return '[FASCIA: 250k - 1M EUR]';
         return '[FASCIA: > 1M EUR]';
-      });
+      }));
     }
 
     return {
-      text: resultText,
+      texts: resultTexts,
       session: {
         placeholderToOriginal,
         forbiddenValues,
@@ -182,12 +192,10 @@ export class PseudonymizerService {
    * Ripristina il testo originale sostituendo tutti i segnaposto con i dati reali.
    */
   depseudonymize(text: string, session: PseudonymizationSession): string {
-    let restored = text;
-    for (const [placeholder, original] of session.placeholderToOriginal.entries()) {
-      const escaped = this.escapeRegex(placeholder);
-      restored = restored.replace(new RegExp(escaped, 'g'), original);
-    }
-    return restored;
+    if (!session.placeholderToOriginal.size) return text;
+    const placeholders = [...session.placeholderToOriginal.keys()].map((key) => this.escapeRegex(key));
+    return text.replace(new RegExp(placeholders.join('|'), 'g'), (placeholder) =>
+      session.placeholderToOriginal.get(placeholder)!);
   }
 
   private escapeRegex(str: string): string {

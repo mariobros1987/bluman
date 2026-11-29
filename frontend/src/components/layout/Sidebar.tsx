@@ -23,6 +23,7 @@ const NAV = [
   { path: '/modelli',    moduleKey: 'documents',   label: 'Cartella Modelli',       icon: '🗂' },
   // §37 — stessa chiave RBAC di Document Studio: chi vede i documenti vede l'archivio.
   { path: '/archivio',   moduleKey: 'documents',   label: 'Archivio Documentale',   icon: '📂' },
+  { path: '/ai',         moduleKey: 'documents',   label: 'AI Studio',              icon: '✦' },
   { path: '/reports',    moduleKey: 'reports',     label: 'Report & Analytics',     icon: '📈' },
   { path: '/timesheet',  moduleKey: 'timesheet',   label: 'Timesheet Ore',          icon: '⏱️' },
   { path: '/audit',      moduleKey: 'audit',       label: 'Log Audit Studio',       icon: '📋' },

@@ -35,6 +35,7 @@ export interface CompletionParams {
   system: string;
   messages: AiChatMessage[];
   maxTokens?: number;
+  responseSchema?: Record<string, unknown>;
   temperature?: number;
   timeoutMs?: number;
   metadata?: {

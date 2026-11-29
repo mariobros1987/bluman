@@ -137,6 +137,7 @@ export function ottieniConfigurazioneLogger() {
       '*.codiceOtp',
       '*.waAccessToken',
       '*.smtpPass',
+      '*.apiKey',
       '*.secret',
     ],
     serializers: {
@@ -870,7 +871,7 @@ export function buildServer(app: AppPort): FastifyInstance {
 
   // ── AI LAYER (Fasi 0–1) ───────────────────────────────────────────
   // Gateway, AiRun, Prompt library, Routing policy e Approvals
-  await registraRotteAi(server);
+  if (process.env.AI_ENABLED !== 'false') await registraRotteAi(server);
   });
 
   return server;

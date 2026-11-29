@@ -43,6 +43,7 @@ export class ApprovalService {
     taskType: string,
     requestedById: string,
     requireDifferentApprover = false,
+    ruolo?: string | null,
   ): Promise<{ canApprove: boolean; reason?: string }> {
     // 1. Se requireDifferentApprover è attivo, chi ha richiesto non può auto-approvare
     if (requireDifferentApprover && userId === requestedById) {
@@ -53,6 +54,7 @@ export class ApprovalService {
     }
 
     // 2. Verifica se l'utente è advisor o super_admin sul tenant (abilitati di serie)
+    if (ruolo === 'super_admin') return { canApprove: true };
     const user = await prisma.user.findFirst({
       where: { id: userId, tenantId },
       select: { ruolo: true },
@@ -114,6 +116,7 @@ export class ApprovalService {
       run.taskType,
       run.requestedById,
       false, // default false, attivabile per policy di struttura
+      input.ruolo,
     );
 
     if (!authCheck.canApprove) {
@@ -122,35 +125,27 @@ export class ApprovalService {
 
     // 3. Determina testo finale e nuovo stato
     const newStatus = decision === 'REJECTED' ? 'REJECTED' : 'APPROVED';
-    const resolvedFinalText = decision === 'EDITED' ? finalText : run.output;
+    const resolvedFinalText = decision === 'REJECTED' ? null : decision === 'EDITED' ? finalText?.trim() : run.output;
+    if (decision !== 'REJECTED' && !resolvedFinalText?.trim()) {
+      throw new Error('Il testo da approvare è vuoto.');
+    }
 
     // 4. Salva AiApproval e aggiorna AiRun in transazione
-    await prisma.$transaction([
-      prisma.aiApproval.upsert({
-        where: { aiRunId },
-        create: {
-          aiRunId,
-          decidedById: userId,
-          decision,
-          finalText: resolvedFinalText,
-          comment,
-        },
-        update: {
-          decidedById: userId,
-          decision,
-          finalText: resolvedFinalText,
-          comment,
-          decidedAt: new Date(),
-        },
-      }),
-      prisma.aiRun.update({
-        where: { id: aiRunId },
+    try {
+      await prisma.aiRun.update({
+        where: { id: aiRunId, tenantId, status: 'AWAITING_APPROVAL' },
         data: {
           status: newStatus,
-          output: resolvedFinalText,
+          output: decision === 'REJECTED' ? undefined : resolvedFinalText,
+          approval: { create: { decidedById: userId, decision, finalText: resolvedFinalText, comment } },
         },
-      }),
-    ]);
+      });
+    } catch (err) {
+      if (err && typeof err === 'object' && 'code' in err && (err.code === 'P2025' || err.code === 'P2002')) {
+        throw new Error('La bozza è già stata valutata. Riapri il dettaglio per vedere la decisione.');
+      }
+      throw err;
+    }
 
     // 5. Registra Audit Trail: AI_RUN_APPROVED o AI_RUN_REJECTED
     const auditAzione = decision === 'REJECTED' ? 'AI_RUN_REJECTED' : 'AI_RUN_APPROVED';
