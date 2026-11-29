@@ -20,6 +20,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      e2e:
+        description: "Lancia anche gli E2E (Playwright), anche se E2E_IN_CI non è «si»: serve a provare il runner"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -163,11 +168,66 @@ jobs:
             if [[ -n "$sempre" ]]; then npx vitest run $sempre --reporter=dot; fi
           fi
 
+  # Gli E2E (Playwright, e2e/README.md): i flussi che fermano lo studio e i clienti, nel browser,
+  # su un database usa-e-getta. Solo sul livello sensibile (mattia, 29/11) e solo nel fork: nel
+  # repo del titolare costerebbero minuti suoi. Senza Docker, che il runner «ci» non ha e non deve
+  # avere (esegue il codice delle PR): Postgres è quello installato nella distribuzione, avviato
+  # senza privilegi da scripts/e2e/servizi-locali.mjs su una cartella nuova a ogni corsa.
+  # Si accendono con la variabile del repo E2E_IN_CI=si, da mettere quando il runner ha Postgres
+  # e le librerie del browser (docs/adozione-standard.md): prima, ogni PR sensibile sarebbe rossa.
+  # Uno alla volta su tutto il PC: le porte di localhost (database, posta, 3000, 5173) sono in
+  # comune fra i runner. La fila è un lucchetto su file (flock) e non `concurrency`, che tiene un
+  # solo job in attesa e annulla gli altri: un E2E annullato farebbe rosso `test` senza un difetto.
+  e2e:
+    needs: dove
+    if: >-
+      github.repository == 'wolftradesystem-tech/bluman' && needs.dove.outputs.livello == 'sensibile'
+      && (vars.E2E_IN_CI == 'si' || inputs.e2e == true)
+    runs-on: ${{ fromJSON(needs.dove.outputs.runner) }}
+    # Dentro ci sta anche l'attesa del proprio turno (al più 40 minuti).
+    timeout-minutes: 60
+    env:
+      E2E_SENZA_DOCKER: "1"
+      # Non la 5433: sul PC può essere del database di prova di chi lavora a mano, o di un altro progetto.
+      E2E_DB_PORT: "5544"
+    steps:
+      - name: cartella di lavoro pulita
+        run: |
+          case "$GITHUB_WORKSPACE" in
+            */_work/*) find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} + ;;
+            *) echo "macchina di GitHub: cartella nuova, niente da svuotare" ;;
+          esac
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npx --no-install prisma generate
+      - run: npm ci
+        working-directory: frontend
+      # Il browser resta sul disco del runner (~/.cache/ms-playwright, uno per runner): si scarica una volta per versione.
+      - name: browser di Playwright
+        run: npx --no-install playwright install chromium
+      # Un passo solo: il lucchetto vale finché vive questa shell, e si libera da solo anche se il
+      # job viene interrotto. Lucchetto e servizi stanno in /tmp, che è di tutti i runner del PC
+      # (ognuno ha una HOME sua: misurato il 29/11), così chi parte dopo ferma anche ciò che una
+      # corsa interrotta ha lasciato acceso.
+      - name: E2E (uno alla volta sul PC)
+        run: |
+          export E2E_SERVIZI_DIR=/tmp/bluman-e2e-servizi
+          exec 9>/tmp/bluman-e2e.lucchetto
+          echo "aspetto il mio turno…"
+          flock -w 2400 9 || { echo "::error::Dopo 40 minuti un'altra corsa E2E tiene ancora il lucchetto (/tmp/bluman-e2e.lucchetto): non è un difetto di questa PR, va rilanciata."; exit 1; }
+          trap 'node scripts/e2e/servizi-locali.mjs ferma' EXIT
+          node scripts/e2e/servizi-locali.mjs avvia
+          npm run test:e2e
+
   # Il riassunto delle prove, col nome che aspettano automerge.sh e deploy.yml.
   # Verde solo se il livello è stato letto e le prove del livello sono verdi
-  # (leggero: nessuna prova da fare).
+  # (leggero: nessuna prova da fare) e gli E2E, dove girano, sono verdi.
   test:
-    needs: [dove, prove]
+    needs: [dove, prove, e2e]
     # Non always(): una CI annullata da un commit nuovo non deve dire «rosso».
     if: ${{ !cancelled() }}
     runs-on: ${{ github.repository == 'wolftradesystem-tech/bluman' && fromJSON('["self-hosted","ci"]') || 'ubuntu-latest' }}
@@ -177,9 +237,12 @@ jobs:
           DOVE: ${{ needs.dove.result }}
           LIVELLO: ${{ needs.dove.outputs.livello }}
           PROVE: ${{ needs.prove.result }}
+          E2E: ${{ needs.e2e.result }}
         run: |
-          echo "livello: ${LIVELLO:-?} · prove: $PROVE"
+          echo "livello: ${LIVELLO:-?} · prove: $PROVE · e2e: $E2E"
           [[ "$DOVE" == success && -n "$LIVELLO" ]] || { echo "livello non letto"; exit 1; }
+          # Saltati (livello più basso, variabile spenta, fuori dal fork) non è rosso; falliti sì.
+          [[ "$E2E" == success || "$E2E" == skipped ]] || { echo "E2E: $E2E"; exit 1; }
           if [[ "$LIVELLO" == leggero ]]; then [[ "$PROVE" == skipped ]] && exit 0; fi
           [[ "$PROVE" == success ]]
 
