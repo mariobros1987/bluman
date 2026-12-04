@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Outlet, useNavigate, Navigate } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
+import { MustChangePasswordModal } from './components/MustChangePasswordModal';
 import { Dashboard }    from './pages/Dashboard';
 import { Projects }     from './pages/Projects';
 import { ProjectDetail } from './pages/ProjectDetail';
@@ -25,6 +26,7 @@ import { ArchivioDocumentiPage } from './pages/ArchivioDocumentiPage';
 import { CartellaModelliPage } from './pages/CartellaModelliPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { TimesheetPage } from './pages/TimesheetPage';
+import { AiConsolePage } from './pages/AiConsolePage';
 // Il manuale in-app: legge le schede di `docs/manuale/` dal backend.
 import { AiutoPage } from './pages/AiutoPage';
 import { NoteBetaPage } from './pages/NoteBetaPage';
@@ -61,7 +63,10 @@ function ProtectedModule({ user, moduleKey, element }: { user: any; moduleKey: s
   return element;
 }
 
-function MainLayoutWrapper({ user, onLogout }: { user: any; onLogout: () => void }) {
+function MainLayoutWrapper({ user, onLogout, onPasswordChanged }: { user: any; onLogout: () => void; onPasswordChanged: (jwtToken: string) => void }) {
+  if (user?.mustChangePassword || user?.stato === 'invitato') {
+    return <MustChangePasswordModal user={user} onSuccess={onPasswordChanged} />;
+  }
   // Prima arrivava dallo store mock PROJECTS (ora rimosso): il conteggio degli avvisi
   // partirà dalle scadenze reali quando la campanella sarà collegata al database.
   const alertCount = 0;
@@ -167,7 +172,11 @@ function AppContent() {
 
       {/* Authenticated routes or fallback to login */}
       {isAuthenticated ? (
-        <Route element={<MainLayoutWrapper user={currentUser} onLogout={handleLogout} />}>
+        <Route element={<MainLayoutWrapper
+          user={currentUser}
+          onLogout={handleLogout}
+          onPasswordChanged={(jwtToken) => handleLoginSuccess({ ...currentUser, mustChangePassword: false, stato: 'attivo' }, jwtToken)}
+        />}>
           <Route path="/"              element={<Dashboard />} />
           <Route path="/projects"      element={<ProtectedModule user={currentUser} moduleKey="projects" element={<Projects />} />} />
           <Route path="/projects/:id"  element={<ProtectedModule user={currentUser} moduleKey="projects" element={<ProjectDetail />} />} />
@@ -192,6 +201,14 @@ function AppContent() {
           {/* §41 — la cartella dei modelli dello studio: stessa materia di Document Studio, quindi
               stessa chiave RBAC `documents`. È da qui che Document Studio pesca i modelli. */}
           <Route path="/modelli"       element={<ProtectedModule user={currentUser} moduleKey="documents" element={<CartellaModelliPage />} />} />
+          <Route path="/ai" element={
+            <ProtectedModule user={currentUser} moduleKey="documents" element={
+              <AiConsolePage
+                canWrite={getUserPermission(currentUser, 'documents') === 'write'}
+                canManage={['advisor', 'super_admin'].includes(currentUser?.ruolo) && getUserPermission(currentUser, 'documents') === 'write'}
+              />
+            } />
+          } />
           <Route path="/audit"         element={<ProtectedModule user={currentUser} moduleKey="audit" element={<AuditLogPage />} />} />
           <Route path="/reports"       element={<ProtectedModule user={currentUser} moduleKey="reports" element={<ReportsPage />} />} />
           <Route path="/timesheet"     element={<ProtectedModule user={currentUser} moduleKey="timesheet" element={<TimesheetPage />} />} />

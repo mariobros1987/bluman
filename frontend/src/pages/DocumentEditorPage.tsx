@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { fetchAiRunApi } from '../api/ai';
+import { aiTaskLabel, formatAiDraftHtml } from '../components/ai/aiPresentation';
 import { fetchClienti, fetchProgetti, fetchProgettoDettaglio, fetchTenantInfoApi, salvaDocumentoApi } from '../api/client';
 import { getFormattedLogoUrl } from '../utils';
 import { downloadRealPdf, downloadRealWordDoc } from '../utils/pdfGenerator';
@@ -36,6 +38,7 @@ export function DocumentEditorPage() {
 
   const queryProjId = searchParams.get('projId') || '';
   const queryDocId = searchParams.get('docId') || '';
+  const queryAiRunId = queryDocId ? '' : searchParams.get('aiRunId') || '';
   const queryTmplId = searchParams.get('tmplId') || 'tmpl-engagement';
 
   // §41 — L'elenco dei modelli arriva dalla cartella dello studio (database), non più da
@@ -83,7 +86,7 @@ export function DocumentEditorPage() {
   const [caricandoMicrovoci, setCaricandoMicrovoci] = useState(false);
 
   const initialTmpl = templatesList.find(t => t.id === queryTmplId) || templatesList[0] || PREBUILT_TEMPLATES[0];
-  const [titoloDocumento, setTitoloDocumento] = useState(initialTmpl.titolo);
+  const [titoloDocumento, setTitoloDocumento] = useState(queryAiRunId ? 'Bozza AI' : initialTmpl.titolo);
   const [categoria, setCategoria] = useState<string>(initialTmpl.categoria);
   const [tagDisplayMode, setTagDisplayMode] = useState<'highlight' | 'plain' | 'raw'>('highlight');
   /**
@@ -124,7 +127,7 @@ export function DocumentEditorPage() {
 
   const editorRef = useRef<HTMLDivElement>(null);
   const fileImportRef = useRef<HTMLInputElement>(null);
-  const rawTemplateRef = useRef<string>(initialTmpl.contenutoHtml);
+  const rawTemplateRef = useRef<string>(queryAiRunId ? '' : initialTmpl.contenutoHtml);
   /**
    * §41 — Quale modello sta effettivamente nell'editor.
    *
@@ -285,6 +288,26 @@ export function DocumentEditorPage() {
     loadInitialData();
   }, [queryDocId, queryProjId]);
 
+  useEffect(() => {
+    if (!queryAiRunId) return;
+    let current = true;
+    fetchAiRunApi(queryAiRunId).then((run) => {
+      if (!current) return;
+      if (run.status !== 'APPROVED' || !run.output?.trim() || !queryProjId || run.projectId !== queryProjId) {
+        setFeedback('La bozza approvata non è disponibile per questa pratica.');
+        return;
+      }
+      const title = aiTaskLabel(run.taskType);
+      setTitoloDocumento(run.progetto ? `${title} — ${run.progetto.nome}` : title);
+      setCategoria(run.taskType === 'STRUCTURE_ANALYSIS' ? 'societario' : 'engagement');
+      rawTemplateRef.current = sanitizzaHtmlDocumento(formatAiDraftHtml(run.output));
+      if (editorRef.current) editorRef.current.innerHTML = rawTemplateRef.current;
+    }).catch((err: unknown) => {
+      if (current) setFeedback(err instanceof Error ? err.message : 'Impossibile aprire la bozza AI.');
+    });
+    return () => { current = false; };
+  }, [queryAiRunId, queryProjId]);
+
   const activeCliente = clienti.find(c => c.id === selectedClienteId) || (clienti.length > 0 ? clienti[0] : null);
   const activeProgetto: any = progetti.find((p: any) => String(p.id) === String(selectedProgettoId)) || (progetti.length > 0 ? progetti[0] : null);
 
@@ -384,29 +407,6 @@ export function DocumentEditorPage() {
     const clientCell = activeCliente?.cellulare || '';
     const clientUbo = activeCliente?.ubo || activeCliente?.referenteNome || 'Titolare Effettivo (UBO)';
 
-    let customRowsHtml = '';
-    let customTotalEur: number | null = null;
-    const savedRowsStr = sessionStorage.getItem('bluman_proforma_table_rows');
-    if (savedRowsStr) {
-      try {
-        const parsed = JSON.parse(savedRowsStr);
-        if (String(parsed.projId) === String(effProgettoId) && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
-          customTotalEur = parsed.totalEur;
-          customRowsHtml = parsed.rows.map((r: any) => `
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 10px 8px;">
-                <strong style="color: #1e3a8a;">[${escapeHtmlTesto(r.moduloNome || 'Prestazione')}]</strong> ${escapeHtmlTesto(r.titolo)}
-                ${r.oreConsuntivate > 0 ? `<div style="font-size: 10px; color: #64748b;">Consuntivo: ${Number(r.oreConsuntivate)}h</div>` : ''}
-              </td>
-              <td style="padding: 10px 8px; text-align: right; font-weight: 600;">€ ${Number(r.importo).toLocaleString('it-IT', { minimumFractionDigits: 2 })}</td>
-            </tr>
-          `).join('');
-        }
-      } catch {}
-    }
-
-    const effImporto = customTotalEur !== null ? customTotalEur : projImporto;
-
     // Se in anteprima bozza e modalità 'highlight', evidenzia il dato reale con un elegante Smart Chip ERP
     const wrapTag = (value: string, tagCode: string) => {
       const valoreSicuro = escapeHtmlTesto(value || `[${tagCode}]`);
@@ -415,11 +415,6 @@ export function DocumentEditorPage() {
     };
 
     let out = htmlSicuro;
-
-    // Se sono state iniettate microvoci specifiche dal compositore fatture, sostituisci la riga di esempio
-    if (customRowsHtml) {
-      out = out.replace(/<tr style="border-bottom: 1px solid #e2e8f0;">\s*<td style="padding: 10px 8px;">Onorari professionali per dossier <strong>\{\{progetto\.titolo\}\}<\/strong><\/td>\s*<td style="padding: 10px 8px; text-align: right; font-weight: 600;">\{\{progetto\.importo_totale\}\}<\/td>\s*<\/tr>/, customRowsHtml);
-    }
 
     out = out.replace(/\{\{data_odierna\}\}/g, wrapTag(dataOggi, 'data_odierna'));
     out = out.replace(/\{\{cliente\.ragione_sociale\}\}/g, wrapTag(clientNome, 'cliente.ragione_sociale'));
@@ -435,7 +430,7 @@ export function DocumentEditorPage() {
     out = out.replace(/\{\{cliente\.ubo\}\}/g, wrapTag(clientUbo, 'cliente.ubo'));
 
     out = out.replace(/\{\{progetto\.titolo\}\}/g, wrapTag(projTitolo, 'progetto.titolo'));
-    out = out.replace(/\{\{progetto\.importo_totale\}\}/g, wrapTag(importoEuroTesto(effImporto), 'progetto.importo_totale'));
+    out = out.replace(/\{\{progetto\.importo_totale\}\}/g, wrapTag(importoEuroTesto(projImporto), 'progetto.importo_totale'));
 
     out = out.replace(/\{\{studio\.ragione_sociale\}\}/g, wrapTag(studio.ragioneSociale, 'studio.ragione_sociale'));
     out = out.replace(/\{\{studio\.piva\}\}/g, wrapTag(studio.piva, 'studio.piva'));
@@ -488,7 +483,7 @@ export function DocumentEditorPage() {
    * ha già scelto o modificato qualcosa, la sua scelta non viene sovrascritta.
    */
   useEffect(() => {
-    if (queryDocId) return; // si sta aprendo un documento salvato, non un modello
+    if (queryDocId || queryAiRunId) return;
     if (modelloDaUrlApplicato.current) return;
     if (!cartella.letto) return;
     if (modelloCaricatoRef.current === queryTmplId) {
@@ -499,7 +494,7 @@ export function DocumentEditorPage() {
     if (!chiesto) return;
     modelloDaUrlApplicato.current = true;
     handleSelectTemplate(chiesto);
-  }, [cartella.letto, templatesList, queryTmplId, queryDocId]);
+  }, [cartella.letto, templatesList, queryTmplId, queryDocId, queryAiRunId]);
 
   // Creazione Nuovo Modello Master da Zero
   const handleCreateCustomMaster = async (e: React.FormEvent) => {

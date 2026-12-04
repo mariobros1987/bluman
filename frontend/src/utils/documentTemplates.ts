@@ -2,6 +2,7 @@ import { REORGANIZATION_TEMPLATES } from './reorganizationTemplates';
 import { getCurrentTenantId, getTenantStorageKey, getStudioInfoForTenant } from './tenant';
 import { escapeHtmlTesto } from '../../../src/util/htmlSanitizer';
 import { importoEuroTesto } from './datiDocumentoEditor';
+import { MODELLO_LETTERA_INCARICO } from '../../../src/domain/modelloLetteraIncarico';
 
 export interface DocumentTemplate {
   id: string;
@@ -197,64 +198,7 @@ export const PREBUILT_TEMPLATES: DocumentTemplate[] = [
     titolo: 'Lettera d\'Incarico Professionale (Engagement Letter)',
     categoria: 'engagement',
     descrizione: 'Mandato di consulenza patrimoniale e corporate structuring con compenso e firma con OTP verificata.',
-    contenutoHtml: `
-<h1 style="text-align: center; color: #1e1b4b; margin-bottom: 20px; font-size: 20px; text-transform: uppercase; letter-spacing: 0.5px;">
-  LETTERA D'INCARICO PROFESSIONALE E MANDATO FIDUCIARIO
-</h1>
-
-<p style="text-align: right; color: #64748b; font-size: 11px; margin-bottom: 25px;">
-  <strong>Data di emissione:</strong> {{data_odierna}} | <strong>Rif. Pratica:</strong> {{progetto.titolo}}
-</p>
-
-<div style="background: #f8fafc; border-left: 4px solid #4338ca; padding: 12px 16px; margin-bottom: 25px; font-size: 11.5px; line-height: 1.6;">
-  <strong>TRA LE PARTI:</strong><br/>
-  <strong>Lo Studio Professionale:</strong> {{studio.ragione_sociale}}, con sede legale in {{studio.sede_legale}}, P.IVA/TIN {{studio.piva}}, rappresentato da {{studio.lead_advisor}}.<br/><br/>
-  <strong>E Il Cliente Committente:</strong> <strong>{{cliente.ragione_sociale}}</strong>, con sede legale in {{cliente.sede_legale}}, Codice Fiscale / P.IVA <code>{{cliente.partita_iva}}</code>, Codice SDI <code>{{cliente.sdi}}</code>, rappresentato dal Sig. <strong>{{cliente.referente}}</strong> (in qualità di Legale Rappresentante e UBO).
-</div>
-
-<h3 style="color: #1e1b4b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; font-size: 13px; margin-top: 20px;">
-  1. OGGETTO DELL'INCARICO
-</h3>
-<p style="font-size: 11.5px; line-height: 1.6; text-align: justify;">
-  Il Cliente affida allo Studio l'incarico professionale di consulenza strategica, assistenza societaria e strutturazione internazionale avente ad oggetto l'esecuzione del progetto denominato <strong>"{{progetto.titolo}}"</strong>, comprensivo delle relative microvoci operative, della redazione degli atti societari, del supporto alla compliance KYC/AML e del coordinamento con le autorità competenti.
-</p>
-
-<h3 style="color: #1e1b4b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; font-size: 13px; margin-top: 20px;">
-  2. COMPENSI PROFESSIONALI E MODALITÀ DI PAGAMENTO
-</h3>
-<p style="font-size: 11.5px; line-height: 1.6; text-align: justify;">
-  Per l'espletamento dell'incarico sopra descritto, viene pattuito un compenso complessivo omnicomprensivo pari ad <strong>{{progetto.importo_totale}}</strong>, oltre eventuali oneri di legge e spese vive anticipate. Il pagamento avverrà tramite bonifico bancario sulle coordinate IBAN dello Studio: <code>{{studio.iban}}</code>, secondo le scadenze concordate nel piano di fatturazione.
-</p>
-
-<h3 style="color: #1e1b4b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; font-size: 13px; margin-top: 20px;">
-  3. RISERVATEZZA E TRATTAMENTO DATI (GDPR)
-</h3>
-<p style="font-size: 11.5px; line-height: 1.6; text-align: justify;">
-  Tutte le informazioni, i documenti patrimoniali e i dati societari scambiati tra le Parti saranno trattati con la massima riservatezza e nel rispetto del Regolamento UE 2016/679 (GDPR), con conservazione crittografata all'interno del Vault Documentale Sicuro dello Studio.
-</p>
-
-<h3 style="color: #1e1b4b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; font-size: 13px; margin-top: 20px;">
-  4. FORO COMPETENTE E LEGGE APPLICABILE
-</h3>
-<p style="font-size: 11.5px; line-height: 1.6; text-align: justify;">
-  Il presente accordo è regolato dalla legge applicabile alla sede legale dello Studio. Per ogni eventuale controversia sarà competente in via esclusiva il Foro della sede legale dello Studio.
-</p>
-
-<div style="margin-top: 40px; display: flex; justify-content: space-between; page-break-inside: avoid;">
-  <div style="width: 45%; text-align: center; border-top: 1px dashed #94a3b8; padding-top: 8px; font-size: 11px;">
-    <strong>Per Lo Studio:</strong><br/>
-    {{studio.ragione_sociale}}<br/>
-    <span style="color: #64748b; font-size: 10px;">(Firma Autorizzata)</span><br/>
-    {{firma_studio}}
-  </div>
-  <div style="width: 45%; text-align: center; border-top: 1px dashed #94a3b8; padding-top: 8px; font-size: 11px;">
-    <strong>Per Il Cliente Committente:</strong><br/>
-    {{cliente.referente}}<br/>
-    <span style="color: #4338ca; font-weight: 700; font-size: 10px;">[ Sottoscrizione con OTP verificata · art. 20 CAD ]</span><br/>
-    {{firma_cliente}}
-  </div>
-</div>
-`,
+    contenutoHtml: MODELLO_LETTERA_INCARICO,
   },
   {
     id: 'tmpl-nda',
@@ -449,14 +393,14 @@ export const PREBUILT_TEMPLATES: DocumentTemplate[] = [
   },
   {
     id: 'tmpl-avviso-parcella',
-    titolo: 'Avviso di Parcella / Fattura Proforma',
+    titolo: 'Avviso di parcella (modello libero)',
     categoria: 'fiscale',
-    descrizione: 'Modello per emissione avviso di parcella proforma per onorari professionali e spese anticipate.',
+    descrizione: 'Testo libero da verificare. Per una proforma con i dati della fattura usa Scarica proforma nel registro.',
     contenutoHtml: `
 <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #1e3a8a; padding-bottom: 12px; margin-bottom: 20px;">
   <div>
     <h1 style="color: #1e3a8a; font-size: 20px; font-weight: 800; margin: 0 0 4px 0;">AVVISO DI PARCELLA PROFORMA</h1>
-    <p style="font-size: 11px; color: #64748b; margin: 0;">Documento non valido ai fini fiscali — La fattura definitiva sarà emessa all'atto del pagamento (Art. 6 DPR 633/72)</p>
+    <p style="font-size: 11px; color: #64748b; margin: 0;">Documento non fiscale - Modello libero, non collegato al registro fatture.</p>
   </div>
   <div style="text-align: right; font-size: 11px;">
     <strong>Data:</strong> {{data_odierna}}<br/>
@@ -511,12 +455,11 @@ export const PREBUILT_TEMPLATES: DocumentTemplate[] = [
   </div>
   <div style="width: 220px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; font-size: 12px;">
     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-      <span>Imponibile:</span>
+      <span>Compensi di progetto:</span>
       <strong>{{progetto.importo_totale}}</strong>
     </div>
     <div style="display: flex; justify-content: space-between; border-top: 1px solid #cbd5e1; padding-top: 6px; font-size: 13px; color: #1e3a8a;">
-      <strong>Totale Dovuto:</strong>
-      <strong>{{progetto.importo_totale}}</strong>
+      <strong>Verificare imposte e netto nel registro fatture.</strong>
     </div>
   </div>
 </div>
