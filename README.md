@@ -66,7 +66,8 @@ graph TD
 ## 🎯 Stato del Progetto & Componenti Verificati
 
 ### 🧑‍💼 Portale Cliente Passwordless (6 Schede)
-- **Firma Engagement Letter**: Firma 1-click del preventivo d'ordine e della lettera di incarico con sigillo eIDAS.
+- **Firma Engagement Letter**: firma OTP della proposta con importi e sconto coerenti tra anteprima e PDF;
+  controfirma esplicita del Lead Advisor dal Vault, su una copia separata con i verbali.
 - **Avanzamento Live Lavori**: Timeline delle fasi di consulenza in corso con percentuale globale e moduli/micro-voci filtrati dinamicamente in base al progetto selezionato.
 - **Form Dati Societari**: Compilazione guidata dei dati fiscali, IBAN, legale rappresentante e UBO.
 - **Vault Documenti**: Archivio contratti, delibere ed allegati firmati.
@@ -209,6 +210,25 @@ npx tsx src/index.ts       # Server in ascolto su http://127.0.0.1:3000
 # 4. Avvia il Frontend React
 cd frontend && npm run dev # Dev Server in ascolto su http://localhost:5173
 ```
+
+### AI Studio in locale
+
+Imposta `DATABASE_URL`, `DIRECT_URL` e `ADMIN_DATABASE_URL` sul PostgreSQL locale
+prima di applicare le migrazioni e avviare l'API. Con Ollama in esecuzione sul PC,
+imposta `OLLAMA_ENABLED=true` e `OLLAMA_MODEL` sul nome di un modello installato.
+Con uno studio demo già creato, `npx tsx src/modules/ai/seeds/seedAiDefaults.ts`
+carica i prompt e le policy iniziali dello studio predefinito.
+In **AI Studio → Policy e prompt** imposta Ollama come provider per la prova.
+Da **Analisi societaria** puoi scegliere un prompt suggerito, modificarlo e
+aggiungere la sintesi di una preanalisi. La bozza riporta alternative, motivi
+della raccomandazione e riferimenti da verificare.
+La console apre in Document Studio la versione approvata, riletta dal database.
+
+Per usare Claude con i dati della pratica, l’amministratore salva la chiave
+Anthropic dello studio in **Impostazioni → Intelligenza artificiale** e abilita
+Claude nella policy della bozza. Il backend cifra la chiave e usa Rizzo‑PII per
+preparare i messaggi. AI Studio mostra l’anteprima pseudonimizzata e chiede
+conferma prima dell’invio. [Configurazione](ISTRUZIONI_INSTALLAZIONE.md#claude-e-rizzo-pii-per-ai-studio)
 
 ---
 
