@@ -13,6 +13,7 @@ import { generateInvoicePdfBuffer, type FatturaPdfData } from '../services/pdfSe
 import { generaPianoScadenze } from '../services/fatturaEngine.js';
 import { recordAudit } from '../util/serverHelpers.js';
 import { escapeHtmlTesto } from '../util/htmlSanitizer.js';
+import { apriSegretiTenant } from '../util/segretiStudio.js';
 
 const includeDatiPdf = {
   righe: { orderBy: { ordine: 'asc' } },
@@ -144,7 +145,7 @@ export async function registraRotteContabilitaPdfEmail(server: FastifyInstance, 
         });
       }
 
-      const studio = await prisma.tenant.findUnique({ where: { id: tenantId } });
+      const studio = apriSegretiTenant(await prisma.tenant.findUnique({ where: { id: tenantId } }));
       const datiPdf = datiPdfFattura(fattura, studio);
       const pdfBuffer = await generateInvoicePdfBuffer(datiPdf);
       const { numero: numeroDocumento, tenantNome: nomeStudio, clienteNome } = datiPdf;
