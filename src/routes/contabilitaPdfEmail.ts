@@ -12,8 +12,8 @@ import { formattaEuro } from '../services/pdfFatturaTesti.js';
 import { generateInvoicePdfBuffer, type FatturaPdfData } from '../services/pdfService.js';
 import { generaPianoScadenze } from '../services/fatturaEngine.js';
 import { recordAudit } from '../util/serverHelpers.js';
-import { escapeHtmlTesto } from '../util/htmlSanitizer.js';
 import { apriSegretiTenant } from '../util/segretiStudio.js';
+import { escapeHtmlTesto } from '../util/htmlSanitizer.js';
 
 const includeDatiPdf = {
   righe: { orderBy: { ordine: 'asc' } },

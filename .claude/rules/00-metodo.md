@@ -6,7 +6,10 @@
 > progetto stanno in `90-progetto.md`, le regole del prodotto in `CLAUDE.md`.
 
 1. **Tutto passa da una PR.** Mai push diretto sul ramo di produzione: il deploy
-   accetta solo il merge di una PR (`deploy.yml`, job `verifica`).
+   accetta solo il merge di una PR (`deploy.yml`, job `verifica`). Un repo nuovo
+   dell'account, anche di servizio (dati, script) aperto da un altro progetto,
+   nasce con CI, revisore e merge automatico: skill `nuovo-cliente`, e per un repo
+   senza app né server `strumenti/nuovo-repo.sh` dello Standard (mattia, 11/12).
 2. **Il tecnico lo decide Claude** e lo dichiara nella PR («Ho deciso da solo»).
    A Fabio si chiede solo: una regola di business non scritta, una spesa,
    un'azione irreversibile su dati veri, un risultato che contraddice la richiesta.
@@ -70,3 +73,9 @@
    repo (punto 8: DIARIO, o `90-progetto.md` se è metodo del progetto), non nella
    memoria del progetto, che può essere spenta. Fuori da un progetto (PC, issue) i
    rami restano `feat/…` e `fix/…`, e il correttore `fix.yml`.
+11. **Modello dei thread: Opus alto** (mattia, 03/12). Ogni thread lavora con
+   Opus (`claude-opus-5-5`) ed effort alto; un altro modello o un altro effort
+   solo se lo chiede Fabio. Il modello è quello predefinito del Project, scelto
+   alla creazione; l'effort le impostazioni non ce l'hanno, quindi lo imposta il
+   coordinatore quando apre il thread. Un thread che si trova su un altro modello
+   o effort lo dice nella prima risposta.
